@@ -74,11 +74,18 @@ src/components/ui.tsx      cards, chips, veg marker, search bar
 src/utils/hours.ts         open/closed logic
 ```
 
+## 🔥 Web version on Firebase Hosting
+The web app is hosted on the `picniic-cc869` Firebase project at https://picniic-cc869.web.app.
+
+**Deploy from your computer:** `npx firebase-tools login` (once), then `npm run deploy:web`. This builds into `dist/` and uploads it.
+
+**Deploy automatically on every push to `main`** (`.github/workflows/deploy-firebase-hosting.yml`): run `npx firebase-tools init hosting:github` once. It creates the `FIREBASE_SERVICE_ACCOUNT_PICNIIC_CC869` repository secret for you; when it asks to overwrite files, answer **No** so the existing workflow and `firebase.json` are kept. Until that secret exists, the workflow does nothing.
+
 ## 🌐 Web version on GitHub Pages
 Every push to `main` builds the web version and deploys it via `.github/workflows/deploy-pages.yml`.
 1. Repo **Settings → Pages → Source: GitHub Actions**.
-2. Repo **Settings → Secrets and variables → Actions → Variables**: add the six `EXPO_PUBLIC_FIREBASE_*` values from your `.env`. They're not secret, so *Variables* is fine. Without them the site shows the "Firebase isn't set up" screen.
+2. (Optional) Repo **Settings → Secrets and variables → Actions → Variables**: add `EXPO_PUBLIC_FIREBASE_*` values only to point the site at a different Firebase project than the built-in one.
 3. Firebase console → **Authentication → Settings → Authorized domains**: add `<your-username>.github.io`.
 4. Re-run the workflow (Actions tab → *Deploy web app to GitHub Pages* → Run workflow).
 
-The site is served from `/vit-eats/` (set by `experiments.baseUrl` in `app.json`). If you rename the repo, change that too.
+The site is served from `/vit-eats/` (the workflow sets `EXPO_BASE_URL=/vit-eats`, read by `app.config.js`). If you rename the repo, change that too.

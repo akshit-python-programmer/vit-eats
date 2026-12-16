@@ -29,6 +29,7 @@ jobs:
         # Firebase web config comes from repository variables
         # (Settings → Secrets and variables → Actions → Variables).
         env:
+          EXPO_BASE_URL: /vit-eats
           EXPO_PUBLIC_FIREBASE_API_KEY: ${{ vars.EXPO_PUBLIC_FIREBASE_API_KEY }}
           EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN }}
           EXPO_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}

@@ -1,0 +1,46 @@
+name: Deploy web app to Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-hosting
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      # Created by `npx firebase-tools init hosting:github`, or added by hand under
+      # Settings → Secrets and variables → Actions → Secrets.
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PICNIIC_CC869 }}
+    steps:
+      - name: Check for the deploy secret
+        if: env.FIREBASE_SERVICE_ACCOUNT == ''
+        run: echo "::warning::Secret FIREBASE_SERVICE_ACCOUNT_PICNIIC_CC869 is not set, so nothing was deployed. See README → Hosting on Firebase."
+      - uses: actions/checkout@v4
+        if: env.FIREBASE_SERVICE_ACCOUNT != ''
+      - uses: actions/setup-node@v4
+        if: env.FIREBASE_SERVICE_ACCOUNT != ''
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.FIREBASE_SERVICE_ACCOUNT != ''
+        run: npm ci
+      - if: env.FIREBASE_SERVICE_ACCOUNT != ''
+        run: npx tsc --noEmit
+      - name: Export web build
+        if: env.FIREBASE_SERVICE_ACCOUNT != ''
+        run: npx expo export --platform web
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: env.FIREBASE_SERVICE_ACCOUNT != ''
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PICNIIC_CC869 }}
+          channelId: live
+          projectId: picniic-cc869
