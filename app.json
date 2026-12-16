@@ -28,9 +28,6 @@
     },
     "splash": {
       "backgroundColor": "#FBF6EF"
-    },
-    "experiments": {
-      "baseUrl": "/vit-eats"
     }
   }
 }
