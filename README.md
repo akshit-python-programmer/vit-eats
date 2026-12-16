@@ -73,3 +73,12 @@ src/screens/               Sign in, Verify email, Outlets, Outlet menu, Dishes, 
 src/components/ui.tsx      cards, chips, veg marker, search bar
 src/utils/hours.ts         open/closed logic
 ```
+
+## 🌐 Web version on GitHub Pages
+Every push to `main` builds the web version and deploys it via `.github/workflows/deploy-pages.yml`.
+1. Repo **Settings → Pages → Source: GitHub Actions**.
+2. Repo **Settings → Secrets and variables → Actions → Variables**: add the six `EXPO_PUBLIC_FIREBASE_*` values from your `.env`. They're not secret, so *Variables* is fine. Without them the site shows the "Firebase isn't set up" screen.
+3. Firebase console → **Authentication → Settings → Authorized domains**: add `<your-username>.github.io`.
+4. Re-run the workflow (Actions tab → *Deploy web app to GitHub Pages* → Run workflow).
+
+The site is served from `/vit-eats/` (set by `experiments.baseUrl` in `app.json`). If you rename the repo, change that too.

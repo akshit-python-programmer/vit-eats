@@ -21,10 +21,16 @@
       "package": "com.viteats.app"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "VIT Eats",
+      "themeColor": "#E8572A",
+      "backgroundColor": "#FBF6EF"
     },
     "splash": {
       "backgroundColor": "#FBF6EF"
+    },
+    "experiments": {
+      "baseUrl": "/vit-eats"
     }
   }
 }
