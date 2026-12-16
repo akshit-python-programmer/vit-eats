@@ -2,7 +2,7 @@ import { Auth, GoogleAuthProvider, reauthenticateWithPopup, signInWithPopup, Use
 
 function provider() {
   const google = new GoogleAuthProvider();
-  google.setCustomParameters({ prompt: 'select_account' });
+  google.setCustomParameters({ prompt: 'select_account', hd: 'vitstudent.ac.in' });
   return google;
 }
 

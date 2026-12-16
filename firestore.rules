@@ -2,22 +2,19 @@ rules_version = '2';
 
 // Server-side enforcement. The app checks the email domain too, but anyone
 // can call the Firebase API directly, so these rules are what really keep
-// non-VIT accounts out of the data.
+// non-student accounts out of the data.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function isVitUser() {
       return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
         && request.auth.token.email_verified == true
-        && request.auth.token.email.matches('^[^@]+@(vitstudent[.]ac[.]in|vit[.]ac[.]in)$');
+        && request.auth.token.email.matches('^[^@]+@vitstudent[.]ac[.]in$');
     }
 
     function isOwner(uid) {
       return isVitUser() && request.auth.uid == uid;
-    }
-
-    function expectedRole() {
-      return request.auth.token.email.matches('^[^@]+@vitstudent[.]ac[.]in$') ? 'student' : 'staff';
     }
 
     function validEditableFields(d) {
@@ -36,7 +33,7 @@ service cloud.firestore {
              ['name', 'regNo', 'hostel', 'phone', 'diet', 'role', 'batch', 'email', 'createdAt', 'updatedAt'])
         && validEditableFields(request.resource.data)
         && request.resource.data.email == request.auth.token.email
-        && request.resource.data.role == expectedRole()
+        && request.resource.data.role == 'student'
         && request.resource.data.createdAt == request.time;
 
       // Users may edit their details, but not their email, role, batch or join date.

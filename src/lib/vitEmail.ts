@@ -1,19 +1,9 @@
-/** Email domains that may sign in. Students, then staff/faculty. */
-export const ALLOWED_DOMAINS = ['vitstudent.ac.in', 'vit.ac.in'];
-
 export function normaliseEmail(email: string) {
   return email.trim().toLowerCase();
 }
 
 export function isVitEmail(email: string): boolean {
-  const e = normaliseEmail(email);
-  const at = e.lastIndexOf('@');
-  if (at < 1) return false;
-  return ALLOWED_DOMAINS.includes(e.slice(at + 1));
-}
-
-export function isStudentEmail(email: string) {
-  return normaliseEmail(email).endsWith('@vitstudent.ac.in');
+  return /^[^@\s]+@vitstudent\.ac\.in$/.test(normaliseEmail(email));
 }
 
 /**
@@ -43,22 +33,12 @@ export function friendlyAuthError(e: unknown): string {
       return 'This sign-in method is disabled in Firebase.';
     case 'auth/user-mismatch':
       return 'Choose the same Google account you used to sign in.';
-    case 'auth/invalid-email':
-      return 'That doesn’t look like a valid email address.';
-    case 'auth/email-already-in-use':
-      return 'An account with this email already exists. Try signing in instead.';
-    case 'auth/weak-password':
-      return 'Password should be at least 6 characters.';
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Email or password is incorrect.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a few minutes and try again.';
     case 'auth/network-request-failed':
       return 'Network error. Check your connection and try again.';
     case 'auth/requires-recent-login':
-      return 'For security, please enter your password again.';
+      return 'For security, please sign in with Google again.';
     default:
       return (e as Error)?.message || 'Something went wrong. Please try again.';
   }

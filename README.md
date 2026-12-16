@@ -9,17 +9,17 @@ A Messit-style menu app for the food outlets at VIT Vellore. It runs on **iPhone
 - **Find a dish:** search across *all* outlets ("cold coffee", "maggi") and sort cheapest first, with Veg-only and Open-now filters.
 - **Favourites:** save outlets and dishes. They're stored on the phone and still there after it restarts.
 
-- **VIT-only login (Firebase):** sign up with an `@vitstudent.ac.in` (students) or `@vit.ac.in` (staff) email and password or continue with Google. The email must be verified before the app opens. Includes password reset, and the session persists across restarts.
-- **Profile:** name (pre-filled from the email), registration number, hostel/room, phone, food preference (Vegetarian turns on "Veg only" in dish search automatically), Student/Staff and batch badges, favourites count, change password, sign out, delete account.
+- **Student login** requires Google and a verified `@vitstudent.ac.in` address. The app rechecks restored sessions.
+- **Profile:** name (pre-filled from the email), registration number, hostel/room, phone, food preference (Vegetarian turns on "Veg only" in dish search automatically), Student and batch badges, favourites count, sign out, delete account.
 
 ## 🔐 Firebase setup (one time, ~10 minutes)
 1. Go to the [Firebase console](https://console.firebase.google.com) → **Add project** (Analytics can be off).
-2. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable.**
+2. In Firebase Authentication, enable Google and disable Email/Password and other sign-in providers.
 3. **Build → Firestore Database → Create database** (production mode; choose the `asia-south1` Mumbai region).
 4. **Project settings → General → Your apps → Web (`</>`)** → register an app and copy the config values.
 5. In this folder: `cp .env.example .env` and paste those values in.
 6. Deploy the security rules: `npx firebase-tools login`, then `npx firebase-tools use --add` (pick your project), then `npm run deploy:rules`.
-7. *(Recommended)* **Authentication → Templates**: set the verification email's sender name to "VIT Eats" so it doesn't land in spam.
+7. Check the Google configuration below.
 8. Restart with `npx expo start -c`.
 
 ### Google sign-in
@@ -33,16 +33,11 @@ For native builds, use OAuth clients from the same Google Cloud project.
 - Register iOS bundle ID `com.viteats.app` and set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` to its iOS client ID. Expo derives the callback scheme from it.
 - Rebuild with these variables using a development or release build. Expo Go lacks the native Google module. Never put client secrets in public variables.
 
-Test with a VIT account, cancel the chooser, and try a personal account. Only verified VIT users should reach the menu. Firebase may create an Auth record before the web app signs out a personal account. Firestore rules still restrict profile access.
+Test with a student account, cancel the chooser, and try a staff or personal account. Only verified students should reach the menu.
 
-### How "VIT only" is enforced
-| Layer | What it does |
-|---|---|
-| App | Rejects non-VIT emails on sign up, sign in and reset, and signs out any non-VIT session. |
-| Email verification | You can't get past the "Verify your email" screen without clicking the link sent to a real VIT inbox. |
-| `firestore.rules` | **The real gate.** Profile data can only be read or written by a signed-in user whose token has `email_verified = true` and an email ending in exactly `@vitstudent.ac.in` or `@vit.ac.in`. Users can't change their own email, role or join date, and can't read anyone else's profile. |
+### Student access
 
-Firebase Auth by itself can't refuse to *create* an account for a Gmail address made by calling its API directly; such an account just gets no access to any data. To block those sign-ups at the source, upgrade to **Identity Platform** (free up to 50k monthly users) and add a `beforeUserCreated` blocking function that rejects other domains.
+The app checks the current Google sign-in provider, verified email and exact student domain. Firestore independently checks all three token claims and restricts profile access to the owner. Firebase Auth may still create an account record before the app signs out an ineligible user. Blocking account creation requires Identity Platform blocking functions.
 
 ### Testing locally without a Firebase project
 ```bash
@@ -76,13 +71,13 @@ This needs an Expo account. The Play Store charges a one-time $25 fee and the Ap
 ## Project layout
 ```
 App.tsx                    auth gate + navigation
-src/context/Auth.tsx       sign in/up, verification, profile (Firestore users/{uid})
+src/context/Auth.tsx       Google sign-in, session checks, profile (Firestore users/{uid})
 src/lib/firebase.ts        Firebase init from .env (+ emulator switch)
 src/lib/vitEmail.ts        allowed domains, name/batch guessing, error messages
-firestore.rules            server-side VIT-only rules
+firestore.rules            server-side student-only rules
 scripts/test-rules.mjs     rules test suite (run against the emulators)
 src/data/outlets.ts        ← all menu data lives here
-src/screens/               Sign in, Verify email, Outlets, Outlet menu, Dishes, Favourites, Profile
+src/screens/               Sign in, Outlets, Outlet menu, Dishes, Favourites, Profile
 src/components/ui.tsx      cards, chips, veg marker, search bar
 src/utils/hours.ts         open/closed logic
 ```

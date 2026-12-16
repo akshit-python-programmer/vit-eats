@@ -19,23 +19,26 @@ async function client(tag) {
   const db = F.getFirestore(app); F.connectFirestoreEmulator(db, '127.0.0.1', 8080);
   return { app, auth, db };
 }
-async function verify(auth, email) {
-  const r = await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${P}/oobCodes`).then(r => r.json());
-  const code = r.oobCodes.filter(c => c.email === email && c.requestType === 'VERIFY_EMAIL').pop();
-  await fetch(code.oobLink);
-  await A.reload(auth.currentUser); await auth.currentUser.getIdToken(true);
+async function google(auth, email, email_verified = true) {
+  const token = JSON.stringify({ sub: email, email, email_verified });
+  await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(token));
 }
 const prof = (email, role, extra = {}) => ({ name: 'Test', regNo: '', hostel: '', phone: '', diet: 'any', role, email, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp(), ...extra });
 
 const ts = Date.now();
-// 1. VIT student, before and after verifying
+const pw = await client('password');
+const pe = 'password' + ts + '@vitstudent.ac.in';
+await A.createUserWithEmailAndPassword(pw.auth, pe, 'secret123');
+await A.sendEmailVerification(pw.auth.currentUser);
+const codes = await fetch('http://127.0.0.1:9099/emulator/v1/projects/' + P + '/oobCodes').then(r => r.json());
+await A.applyActionCode(pw.auth, codes.oobCodes.find(c => c.email === pe).oobCode);
+await pw.auth.currentUser.getIdToken(true);
+await check('Verified password login denied', () => F.setDoc(F.doc(pw.db, 'users', pw.auth.currentUser.uid), prof(pe, 'student')), false);
+
 const s = await client('student');
-const se = `test.student${ts}@vitstudent.ac.in`;
-await A.createUserWithEmailAndPassword(s.auth, se, 'secret123');
-await A.sendEmailVerification(s.auth.currentUser);
+const se = 'student' + ts + '@vitstudent.ac.in';
+await google(s.auth, se);
 const sref = F.doc(s.db, 'users', s.auth.currentUser.uid);
-await check('Unverified VIT user cannot create profile', () => F.setDoc(sref, prof(se, 'student')), false);
-await verify(s.auth, se);
 await check('Verified VIT student can create own profile', () => F.setDoc(sref, prof(se, 'student')), true);
 await check('…and read it', () => F.getDoc(sref), true);
 await check('…and edit name/hostel/diet', () => F.updateDoc(sref, { name: 'New Name', hostel: 'MH Q 512', diet: 'veg', updatedAt: F.serverTimestamp() }), true);
@@ -49,35 +52,31 @@ await check('…or write other collections', () => F.setDoc(F.doc(s.db, 'menus',
 // 2. Student trying to create a profile claiming staff role
 const s2 = await client('student2');
 const s2e = `role.spoof${ts}@vitstudent.ac.in`;
-await A.createUserWithEmailAndPassword(s2.auth, s2e, 'secret123');
-await A.sendEmailVerification(s2.auth.currentUser); await verify(s2.auth, s2e);
+await google(s2.auth, s2e);
 await check('Student cannot create profile with role "staff"', () => F.setDoc(F.doc(s2.db, 'users', s2.auth.currentUser.uid), prof(s2e, 'staff')), false);
 
 // 3. Staff (@vit.ac.in)
 const st = await client('staff');
 const ste = `prof${ts}@vit.ac.in`;
-await A.createUserWithEmailAndPassword(st.auth, ste, 'secret123');
-await A.sendEmailVerification(st.auth.currentUser); await verify(st.auth, ste);
-await check('Verified staff can create profile with role "staff"', () => F.setDoc(F.doc(st.db, 'users', st.auth.currentUser.uid), prof(ste, 'staff')), true);
+await google(st.auth, ste);
+await check('Staff Google account denied', () => F.setDoc(F.doc(st.db, 'users', st.auth.currentUser.uid), prof(ste, 'student')), false);
 
 // 4. Gmail user who bypasses the app and calls Firebase directly, even with a verified email
 const g = await client('gmail');
 const ge = `outsider${ts}@gmail.com`;
-await A.createUserWithEmailAndPassword(g.auth, ge, 'secret123');
-await A.sendEmailVerification(g.auth.currentUser); await verify(g.auth, ge);
-await check('Verified Gmail user is denied (create)', () => F.setDoc(F.doc(g.db, 'users', g.auth.currentUser.uid), prof(ge, 'staff')), false);
+await google(g.auth, ge);
+await check('Verified Gmail user is denied (create)', () => F.setDoc(F.doc(g.db, 'users', g.auth.currentUser.uid), prof(ge, 'student')), false);
 await check('Verified Gmail user is denied (read)', () => F.getDoc(F.doc(g.db, 'users', g.auth.currentUser.uid)), false);
 
 // 5. Look-alike domain
 const l = await client('lookalike');
 const le = `sneaky${ts}@vitstudent.ac.in.evil.com`;
-await A.createUserWithEmailAndPassword(l.auth, le, 'secret123');
-await A.sendEmailVerification(l.auth.currentUser); await verify(l.auth, le);
+await google(l.auth, le);
 await check('Look-alike domain (…vitstudent.ac.in.evil.com) is denied', () => F.setDoc(F.doc(l.db, 'users', l.auth.currentUser.uid), prof(le, 'student')), false);
 
 // 6. Owner can delete
 await check('Student can delete own profile', () => F.deleteDoc(sref), true);
 
 console.log(`\n${pass}/${n} checks passed`);
-for (const c of [s, s2, st, g, l]) await deleteApp(c.app);
+for (const c of [pw, s, s2, st, g, l]) await deleteApp(c.app);
 process.exit(pass === n ? 0 : 1);

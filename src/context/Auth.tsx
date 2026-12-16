@@ -1,13 +1,6 @@
 import {
-  createUserWithEmailAndPassword,
   deleteUser,
-  EmailAuthProvider,
-  onAuthStateChanged,
-  reauthenticateWithCredential,
-  reload,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
+  onIdTokenChanged,
   signOut as fbSignOut,
   User,
 } from 'firebase/auth';
@@ -15,7 +8,7 @@ import { deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, Timestamp } from '
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { firebase, isFirebaseConfigured } from '../lib/firebase';
 import { googleSignIn, googleReauthenticate } from '../lib/google';
-import { guessFromEmail, isStudentEmail, isVitEmail, normaliseEmail } from '../lib/vitEmail';
+import { guessFromEmail, isVitEmail, normaliseEmail } from '../lib/vitEmail';
 
 export type DietPref = 'any' | 'veg' | 'nonveg';
 
@@ -25,7 +18,7 @@ export interface Profile {
   hostel: string;
   phone: string;
   diet: DietPref;
-  role: 'student' | 'staff';
+  role: 'student';
   batch?: string;
   email: string;
   createdAt?: Timestamp;
@@ -38,37 +31,24 @@ type Ctx = {
   configured: boolean;
   initialising: boolean;
   user: User | null;
-  /** Mirrors user.emailVerified, refreshed when refreshUser() is called. */
-  verified: boolean;
   profile: Profile | null;
   signInWithGoogle: () => Promise<void>;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
-  resendVerification: () => Promise<void>;
-  refreshUser: () => Promise<boolean>;
-  resetPassword: (email: string) => Promise<void>;
   saveProfile: (p: EditableProfile) => Promise<void>;
-  deleteAccount: (password: string) => Promise<void>;
+  deleteAccount: () => Promise<void>;
 };
 
 const AuthContext = createContext<Ctx | null>(null);
 
-class VitOnlyError extends Error {
-  code = 'app/not-vit-email';
-  constructor() {
-    super('Please use your VIT email (@vitstudent.ac.in or @vit.ac.in).');
-  }
-}
-
-export function usesGoogleOnly(user: User | null) {
-  const providers = user?.providerData.map(p => p.providerId) ?? [];
-  return providers.includes('google.com') && !providers.includes('password');
+async function allowed(user: User) {
+  const { claims, signInProvider } = await user.getIdTokenResult();
+  return signInProvider === 'google.com' && claims.email_verified === true
+    && typeof claims.email === 'string' && isVitEmail(claims.email)
+    && claims.email === user.email;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [verified, setVerified] = useState(false);
   // Keyed by uid so a stale profile never shows after switching accounts.
   const [profileDoc, setProfileDoc] = useState<{ uid: string; data: Profile | null } | null>(null);
   const [initialising, setInitialising] = useState(isFirebaseConfigured);
@@ -77,21 +57,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isFirebaseConfigured) return;
     const { auth } = firebase();
-    return onAuthStateChanged(auth, async (u) => {
-      // Belt and braces: never keep a non-VIT session around.
-      if (u && !isVitEmail(u.email ?? '')) {
-        await fbSignOut(auth);
-        return;
-      }
-      setUser(u);
-      setVerified(!!u?.emailVerified);
+    let revision = 0;
+    const unsubscribe = onIdTokenChanged(auth, async (u) => {
+      const current = ++revision;
+      const valid = u && await allowed(u).catch(() => false);
+      if (current !== revision || auth.currentUser !== u) return;
+      setUser(valid ? u : null);
       setInitialising(false);
+      if (u && !valid) await fbSignOut(auth);
     });
+    return () => {
+      revision++;
+      unsubscribe();
+    };
   }, []);
 
   // Live profile document, only once the email is verified (rules require it).
   useEffect(() => {
-    if (!user || !verified) return;
+    if (!user) return;
     const { db } = firebase();
     const ref = doc(db, 'users', user.uid);
     return onSnapshot(
@@ -109,7 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             hostel: '',
             phone: '',
             diet: 'any',
-            role: isStudentEmail(email) ? 'student' : 'staff',
+            role: 'student',
             email,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -120,20 +103,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       () => setProfileDoc({ uid: user.uid, data: null }),
     );
-  }, [user, verified]);
+  }, [user]);
 
-  const profile = user && verified && profileDoc?.uid === user.uid ? profileDoc.data : null;
-
-  const signIn = useCallback(async (email: string, password: string) => {
-    if (!isVitEmail(email)) throw new VitOnlyError();
-    await signInWithEmailAndPassword(firebase().auth, normaliseEmail(email), password);
-  }, []);
+  const profile = user && profileDoc?.uid === user.uid ? profileDoc.data : null;
 
   const signInWithGoogle = useCallback(async () => {
     try {
       const result = await googleSignIn(firebase().auth);
-      // The auth observer also signs out non-VIT sessions restored from storage.
-      if (result && !isVitEmail(result.user.email ?? '')) throw new VitOnlyError();
+      if (result && !(await allowed(result.user))) {
+        throw new Error('Choose your verified @vitstudent.ac.in Google account.');
+      }
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
@@ -141,36 +120,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string) => {
-    if (!isVitEmail(email)) throw new VitOnlyError();
-    const cred = await createUserWithEmailAndPassword(firebase().auth, normaliseEmail(email), password);
-    await sendEmailVerification(cred.user);
-  }, []);
-
   const signOut = useCallback(async () => {
     await fbSignOut(firebase().auth);
-  }, []);
-
-  const resendVerification = useCallback(async () => {
-    const u = firebase().auth.currentUser;
-    if (u) await sendEmailVerification(u);
-  }, []);
-
-  const refreshUser = useCallback(async () => {
-    const u = firebase().auth.currentUser;
-    if (!u) return false;
-    await reload(u);
-    if (u.emailVerified) {
-      // Get a fresh ID token so Firestore rules see email_verified = true.
-      await u.getIdToken(true);
-    }
-    setVerified(u.emailVerified);
-    return u.emailVerified;
-  }, []);
-
-  const resetPassword = useCallback(async (email: string) => {
-    if (!isVitEmail(email)) throw new VitOnlyError();
-    await sendPasswordResetEmail(firebase().auth, normaliseEmail(email));
   }, []);
 
   const saveProfile = useCallback(
@@ -193,14 +144,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteAccount = useCallback(
-    async (password: string) => {
+    async () => {
       const u = firebase().auth.currentUser;
       if (!u || !u.email) return;
-      if (usesGoogleOnly(u)) {
-        await googleReauthenticate(u);
-      } else {
-        await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, password));
-      }
+      await googleReauthenticate(u);
       await deleteDoc(doc(firebase().db, 'users', u.uid));
       await deleteUser(u);
     },
@@ -213,15 +160,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         configured: isFirebaseConfigured,
         initialising,
         user,
-        verified,
         profile,
-        signIn,
         signInWithGoogle,
-        signUp,
         signOut,
-        resendVerification,
-        refreshUser,
-        resetPassword,
         saveProfile,
         deleteAccount,
       }}

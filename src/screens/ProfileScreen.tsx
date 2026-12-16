@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Field, Notice } from '../components/form';
 import { Chip } from '../components/ui';
-import { DietPref, EditableProfile, useAuth, usesGoogleOnly } from '../context/Auth';
+import { DietPref, EditableProfile, useAuth } from '../context/Auth';
 import { useFavorites } from '../context/Favorites';
 import { friendlyAuthError } from '../lib/vitEmail';
 import { colors, radius, space } from '../theme';
@@ -30,7 +30,6 @@ function Row({ label, value }: { label: string; value?: string }) {
 
 export default function ProfileScreen() {
   const auth = useAuth();
-  const googleOnly = usesGoogleOnly(auth.user);
   const fav = useFavorites();
   const p = auth.profile;
   const email = auth.user?.email ?? '';
@@ -42,7 +41,6 @@ export default function ProfileScreen() {
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(null);
 
   const [deleting, setDeleting] = useState(false);
-  const [deletePw, setDeletePw] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteErr, setDeleteErr] = useState<string | null>(null);
 
@@ -76,21 +74,11 @@ export default function ProfileScreen() {
     }
   };
 
-  const changePassword = async () => {
-    setMsg(null);
-    try {
-      await auth.resetPassword(email);
-      setMsg({ kind: 'success', text: `We’ve emailed a password-reset link to ${email}.` });
-    } catch (e) {
-      setMsg({ kind: 'error', text: friendlyAuthError(e) });
-    }
-  };
-
   const confirmDelete = async () => {
     setDeleteErr(null);
     setDeleteBusy(true);
     try {
-      await auth.deleteAccount(deletePw);
+      await auth.deleteAccount();
     } catch (e) {
       setDeleteErr(friendlyAuthError(e));
       setDeleteBusy(false);
@@ -119,7 +107,7 @@ export default function ProfileScreen() {
               </Text>
               <View style={styles.badges}>
                 <Text style={[styles.badge, styles.badgeOk]}>✓ VIT verified</Text>
-                <Text style={styles.badge}>{p?.role === 'staff' ? 'Staff' : 'Student'}</Text>
+                <Text style={styles.badge}>Student</Text>
                 {p?.batch ? <Text style={styles.badge}>Batch {p.batch}</Text> : null}
               </View>
             </View>
@@ -204,7 +192,6 @@ export default function ProfileScreen() {
           <View style={styles.card}>
             <Row label="Email" value={email} />
             <Row label="Member since" value={memberSince} />
-            {!googleOnly && <Button title="Change password" variant="secondary" onPress={changePassword} />}
             <Button title="Sign out" variant="secondary" onPress={auth.signOut} />
           </View>
 
@@ -216,12 +203,11 @@ export default function ProfileScreen() {
             ) : (
               <>
                 <Text style={{ color: colors.ink, fontSize: 14, marginBottom: space(3), lineHeight: 20 }}>
-                  This permanently deletes your account and profile. {googleOnly ? 'Confirm with Google.' : 'Enter your password to confirm.'}
+                  This permanently deletes your account and profile. Confirm with Google.
                 </Text>
                 {deleteErr && <Notice kind="error" text={deleteErr} />}
-                {!googleOnly && <Field label="Password" value={deletePw} onChangeText={setDeletePw} secureTextEntry />}
-                <Button title="Permanently delete" variant="danger" onPress={confirmDelete} loading={deleteBusy} disabled={deleteBusy || (!googleOnly && !deletePw)} />
-                <Button title="Keep my account" variant="ghost" onPress={() => { setDeleting(false); setDeletePw(''); setDeleteErr(null); }} />
+                <Button title="Permanently delete" variant="danger" onPress={confirmDelete} loading={deleteBusy} disabled={deleteBusy} />
+                <Button title="Keep my account" variant="ghost" onPress={() => { setDeleting(false); setDeleteErr(null); }} />
               </>
             )}
           </View>

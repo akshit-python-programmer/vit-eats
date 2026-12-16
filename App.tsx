@@ -15,7 +15,6 @@ import OutletScreen from './src/screens/OutletScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import SetupNeededScreen from './src/screens/SetupNeededScreen';
 import SignInScreen from './src/screens/SignInScreen';
-import VerifyEmailScreen from './src/screens/VerifyEmailScreen';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -48,7 +47,7 @@ function Tabs() {
   );
 }
 
-/** Decides what to show: setup help, sign-in, email verification, or the app. */
+/** Decides what to show: setup help, sign-in, or the app. */
 function Gate() {
   const auth = useAuth();
   if (!auth.configured) return <SetupNeededScreen />;
@@ -61,7 +60,6 @@ function Gate() {
     );
   }
   if (!auth.user) return <SignInScreen />;
-  if (!auth.verified) return <VerifyEmailScreen />;
   return (
         <NavigationContainer theme={navTheme}>
           <Stack.Navigator
