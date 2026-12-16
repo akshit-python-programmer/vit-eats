@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Chip, Empty, MenuItemRow, SearchBar } from '../components/ui';
+import { useAuth } from '../context/Auth';
 import { useFavorites } from '../context/Favorites';
 import { OUTLETS } from '../data/outlets';
 import { RootStackParamList } from '../navigation';
@@ -19,9 +20,12 @@ export default function DishesScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const fav = useFavorites();
   const [query, setQuery] = useState('');
-  const [vegOnly, setVegOnly] = useState(false);
+  // null = follow the profile's food preference until the user taps the chip.
+  const [vegChoice, setVegChoice] = useState<boolean | null>(null);
   const [openOnly, setOpenOnly] = useState(false);
   const [sort, setSort] = useState<Sort>('price');
+  const diet = useAuth().profile?.diet;
+  const vegOnly = vegChoice ?? diet === 'veg';
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -50,7 +54,7 @@ export default function DishesScreen() {
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: space(3) }}>
               <Chip label="Cheapest first" active={sort === 'price'} onPress={() => setSort(sort === 'price' ? 'relevance' : 'price')} />
-              <Chip label="🟢 Veg only" active={vegOnly} onPress={() => setVegOnly(!vegOnly)} />
+              <Chip label="🟢 Veg only" active={vegOnly} onPress={() => setVegChoice(!vegOnly)} />
               <Chip label="Open now" active={openOnly} onPress={() => setOpenOnly(!openOnly)} />
             </ScrollView>
             {!query && (

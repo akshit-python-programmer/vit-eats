@@ -9,6 +9,35 @@ A Messit-style menu app for the food outlets at VIT Vellore. It runs on **iPhone
 - **Find a dish:** search across *all* outlets ("cold coffee", "maggi") and sort cheapest first, with Veg-only and Open-now filters.
 - **Favourites:** save outlets and dishes. They're stored on the phone and still there after it restarts.
 
+- **VIT-only login (Firebase):** sign up with an `@vitstudent.ac.in` (students) or `@vit.ac.in` (staff) email and password. The email must be verified before the app opens. Includes password reset, and the session persists across restarts.
+- **Profile:** name (pre-filled from the email), registration number, hostel/room, phone, food preference (Vegetarian turns on "Veg only" in dish search automatically), Student/Staff and batch badges, favourites count, change password, sign out, delete account.
+
+## 🔐 Firebase setup (one time, ~10 minutes)
+1. Go to the [Firebase console](https://console.firebase.google.com) → **Add project** (Analytics can be off).
+2. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable.**
+3. **Build → Firestore Database → Create database** (production mode; choose the `asia-south1` Mumbai region).
+4. **Project settings → General → Your apps → Web (`</>`)** → register an app and copy the config values.
+5. In this folder: `cp .env.example .env` and paste those values in.
+6. Deploy the security rules: `npx firebase-tools login`, then `npx firebase-tools use --add` (pick your project), then `npm run deploy:rules`.
+7. *(Recommended)* **Authentication → Templates**: set the verification email's sender name to "VIT Eats" so it doesn't land in spam.
+8. Restart with `npx expo start -c`.
+
+### How "VIT only" is enforced
+| Layer | What it does |
+|---|---|
+| App | Rejects non-VIT emails on sign up, sign in and reset, and signs out any non-VIT session. |
+| Email verification | You can't get past the "Verify your email" screen without clicking the link sent to a real VIT inbox. |
+| `firestore.rules` | **The real gate.** Profile data can only be read or written by a signed-in user whose token has `email_verified = true` and an email ending in exactly `@vitstudent.ac.in` or `@vit.ac.in`. Users can't change their own email, role or join date, and can't read anyone else's profile. |
+
+Firebase Auth by itself can't refuse to *create* an account for a Gmail address made by calling its API directly; such an account just gets no access to any data. To block those sign-ups at the source, upgrade to **Identity Platform** (free up to 50k monthly users) and add a `beforeUserCreated` blocking function that rejects other domains.
+
+### Testing locally without a Firebase project
+```bash
+npm run emulators            # Auth + Firestore emulators (needs Java)
+npm run test:rules           # 16 security-rule checks: Gmail, look-alike domains, role spoofing, etc.
+```
+To point the app at the emulators, set `EXPO_PUBLIC_USE_FIREBASE_EMULATOR=1` in `.env`. On a real phone, also set the emulator host to your laptop's LAN IP.
+
 ## ⚠️ Menu data is a sample
 All outlets, menus, prices and timings are in **`src/data/outlets.ts`**, and the current entries are **placeholders**. Before you share the app:
 1. Photograph each outlet's menu board on campus.
@@ -33,9 +62,14 @@ This needs an Expo account. The Play Store charges a one-time $25 fee and the Ap
 
 ## Project layout
 ```
-App.tsx                    navigation (tabs + outlet screen)
+App.tsx                    auth gate + navigation
+src/context/Auth.tsx       sign in/up, verification, profile (Firestore users/{uid})
+src/lib/firebase.ts        Firebase init from .env (+ emulator switch)
+src/lib/vitEmail.ts        allowed domains, name/batch guessing, error messages
+firestore.rules            server-side VIT-only rules
+scripts/test-rules.mjs     rules test suite (run against the emulators)
 src/data/outlets.ts        ← all menu data lives here
-src/screens/               Outlets, Outlet menu, Dishes, Favourites
+src/screens/               Sign in, Verify email, Outlets, Outlet menu, Dishes, Favourites, Profile
 src/components/ui.tsx      cards, chips, veg marker, search bar
 src/utils/hours.ts         open/closed logic
 ```

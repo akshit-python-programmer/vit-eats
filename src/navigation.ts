@@ -7,4 +7,5 @@ export type TabParamList = {
   Outlets: undefined;
   Dishes: undefined;
   Favourites: undefined;
+  Profile: undefined;
 };
