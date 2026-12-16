@@ -9,7 +9,7 @@ A Messit-style menu app for the food outlets at VIT Vellore. It runs on **iPhone
 - **Find a dish:** search across *all* outlets ("cold coffee", "maggi") and sort cheapest first, with Veg-only and Open-now filters.
 - **Favourites:** save outlets and dishes. They're stored on the phone and still there after it restarts.
 
-- **VIT-only login (Firebase):** sign up with an `@vitstudent.ac.in` (students) or `@vit.ac.in` (staff) email and password. The email must be verified before the app opens. Includes password reset, and the session persists across restarts.
+- **VIT-only login (Firebase):** sign up with an `@vitstudent.ac.in` (students) or `@vit.ac.in` (staff) email and password or continue with Google. The email must be verified before the app opens. Includes password reset, and the session persists across restarts.
 - **Profile:** name (pre-filled from the email), registration number, hostel/room, phone, food preference (Vegetarian turns on "Veg only" in dish search automatically), Student/Staff and batch badges, favourites count, change password, sign out, delete account.
 
 ## 🔐 Firebase setup (one time, ~10 minutes)
@@ -21,6 +21,19 @@ A Messit-style menu app for the food outlets at VIT Vellore. It runs on **iPhone
 6. Deploy the security rules: `npx firebase-tools login`, then `npx firebase-tools use --add` (pick your project), then `npm run deploy:rules`.
 7. *(Recommended)* **Authentication → Templates**: set the verification email's sender name to "VIT Eats" so it doesn't land in spam.
 8. Restart with `npx expo start -c`.
+
+### Google sign-in
+
+Enable Google under Firebase Authentication → Sign-in method and select a support email. Add each web hostname under Authentication → Settings → Authorized domains, including localhost for local testing. Web uses Firebase's Google popup with the existing Firebase config.
+
+For native builds, use OAuth clients from the same Google Cloud project.
+
+- Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` to the Web application client ID on both platforms.
+- Register Android package `com.viteats.app` with the signing SHA-1 for each build you distribute.
+- Register iOS bundle ID `com.viteats.app` and set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` to its iOS client ID. Expo derives the callback scheme from it.
+- Rebuild with these variables using a development or release build. Expo Go lacks the native Google module. Never put client secrets in public variables.
+
+Test with a VIT account, cancel the chooser, and try a personal account. Only verified VIT users should reach the menu. Firebase may create an Auth record before the web app signs out a personal account. Firestore rules still restrict profile access.
 
 ### How "VIT only" is enforced
 | Layer | What it does |

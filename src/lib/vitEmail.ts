@@ -35,6 +35,14 @@ export function guessFromEmail(email: string): { name: string; batch?: string } 
 export function friendlyAuthError(e: unknown): string {
   const code = (e as { code?: string })?.code ?? '';
   switch (code) {
+    case 'auth/popup-blocked':
+      return 'Allow pop-ups for this site and try Google sign-in again.';
+    case 'auth/unauthorized-domain':
+      return 'This website is not authorized for Firebase sign-in.';
+    case 'auth/operation-not-allowed':
+      return 'This sign-in method is disabled in Firebase.';
+    case 'auth/user-mismatch':
+      return 'Choose the same Google account you used to sign in.';
     case 'auth/invalid-email':
       return 'That doesn’t look like a valid email address.';
     case 'auth/email-already-in-use':

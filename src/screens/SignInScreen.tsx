@@ -15,6 +15,7 @@ export default function SignInScreen() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -26,7 +27,21 @@ export default function SignInScreen() {
 
   const emailLooksWrong = email.includes('@') && email.trim().length > 5 && !isVitEmail(email);
 
+  const continueWithGoogle = async () => {
+    setError(null);
+    setInfo(null);
+    setGoogleBusy(true);
+    try {
+      await auth.signInWithGoogle();
+    } catch (e) {
+      setError(friendlyAuthError(e));
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
   const submit = async () => {
+    if (busy || googleBusy) return;
     setError(null);
     setInfo(null);
     if (!isVitEmail(email)) {
@@ -115,7 +130,11 @@ export default function SignInScreen() {
             />
           )}
 
-          <Button title={cta} onPress={submit} loading={busy} />
+          <Button title={cta} onPress={submit} loading={busy} disabled={googleBusy} />
+          {mode !== 'reset' && (
+            <Button title="Continue with Google" variant="secondary" onPress={continueWithGoogle}
+              loading={googleBusy} disabled={busy || googleBusy} />
+          )}
 
           {mode === 'signin' && (
             <Pressable onPress={() => switchMode('reset')} style={styles.linkRow}>
